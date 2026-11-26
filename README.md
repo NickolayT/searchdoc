@@ -66,10 +66,10 @@ docker compose exec ollama ollama pull bge-m3
 | `OLLAMA_URL` | Адрес Ollama. Локально `http://127.0.0.1:11434`. Если модель стоит в сети организации и говорит протоколом Ollama — укажите её адрес и оставьте в шапке «Локальная». |
 | `LLM_MODEL` | Имя модели ответов. По умолчанию `qwen2.5:7b-instruct`. |
 | `EMBED_MODEL` | Эмбеддинги. Всегда локальные, по умолчанию `bge-m3`. |
-| `LLM_PROVIDER` | `local`, `cursor` или `grok` (в интерфейсе это «Open API»). На стенде — `local`. |
+| `LLM_PROVIDER` | `local`, `cursor` или `openai` (в интерфейсе это «Open API»). На стенде — `local`. |
 | `LLM_JUDGE`, `LLM_VERIFY` | `1` — модель проверяет каждый найденный пункт и затем сам ответ. `0` ускоряет ответ и повышает риск неверного ответа. |
 | `CURSOR_API_KEY`, `CURSOR_MODEL` | Ключ из Cursor Dashboard и модель аккаунта Cursor. Для сдачи не используются. |
-| `GROK_API_KEY`, `GROK_BASE_URL`, `GROK_MODEL` | OpenAI-совместимый `POST {GROK_BASE_URL}/chat/completions`. По умолчанию `https://api.x.ai/v1` и модель `grok-3`. Подойдёт и внутренний шлюз организации, если он отдаёт тот же метод. |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` | OpenAI-совместимый `POST {OPENAI_BASE_URL}/chat/completions`. По умолчанию `https://api.x.ai/v1` и модель `grok-3`. Подойдёт и внутренний шлюз организации, если он отдаёт тот же метод. |
 | `QUALITY_EMAIL`, `BOT_EMAIL` | Адреса службы качества и отправителя. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_TLS` | Реальная почта. Пустой `SMTP_HOST` — письма пишутся в `data/outbox` и видны в кабинете «Почте службы качества». |
 | `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD` | Если заданы, бот сам читает ответы. В теме должен быть маркер `[QB-<номер>]`. |

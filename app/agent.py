@@ -551,7 +551,7 @@ def _finish(ctx: Ctx, state: dict, *, status: str, text: str, question: str, sta
             reason: str = "", ticket: dict | None = None, log_sources: list | None = None) -> dict:
     latency = time.time() - ctx.t0
     provider = config.llm_mode()["provider"]
-    cost = 0.0 if provider in ("cursor", "grok") else learning.estimate_cost(ctx.usage.seconds)
+    cost = 0.0 if provider in ("cursor", "openai") else learning.estimate_cost(ctx.usage.seconds)
     qid = store.execute(
         "INSERT INTO queries(ts,session_id,user,question,standalone,status,units,sources,latency,prompt_tokens,completion_tokens,llm_seconds,cost_rub,ticket_id,reason,trace) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (time.time(), ctx.sid, ctx.user["login"], question, standalone or question, status,

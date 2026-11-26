@@ -52,15 +52,15 @@ CURSOR_API_KEY = _get("CURSOR_API_KEY", "")
 CURSOR_MODEL = _get("CURSOR_MODEL", "composer-2.5")
 
 # Open API (OpenAI-совместимый /chat/completions). Эмбеддинги остаются локальными.
-GROK_API_KEY = _get("GROK_API_KEY", "")
-GROK_BASE_URL = _get("GROK_BASE_URL", "https://api.x.ai/v1").rstrip("/")
-GROK_MODEL = _get("GROK_MODEL", "grok-3")
+OPENAI_API_KEY = _get("OPENAI_API_KEY", "")
+OPENAI_BASE_URL = _get("OPENAI_BASE_URL", "https://api.x.ai/v1").rstrip("/")
+OPENAI_MODEL = _get("OPENAI_MODEL", "grok-3")
 
 _mode_lock = threading.Lock()
 _mode = {
     "provider": _get("LLM_PROVIDER", "local"),
     "cursor_model": CURSOR_MODEL,
-    "grok_model": GROK_MODEL,
+    "openai_model": OPENAI_MODEL,
 }
 
 
@@ -76,12 +76,12 @@ def _load_mode() -> None:
         data = json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return
-    if data.get("provider") in ("local", "cursor", "grok"):
+    if data.get("provider") in ("local", "cursor", "openai"):
         _mode["provider"] = data["provider"]
     if data.get("cursor_model"):
         _mode["cursor_model"] = str(data["cursor_model"])
-    if data.get("grok_model"):
-        _mode["grok_model"] = str(data["grok_model"])
+    if data.get("openai_model"):
+        _mode["openai_model"] = str(data["openai_model"])
 
 
 def llm_mode() -> dict:
@@ -90,12 +90,12 @@ def llm_mode() -> dict:
 
 
 def set_llm_mode(provider: str, model: str | None = None) -> dict:
-    if provider not in ("local", "cursor", "grok"):
-        raise ValueError("provider должен быть local, cursor или grok")
+    if provider not in ("local", "cursor", "openai"):
+        raise ValueError("provider должен быть local, cursor или openai")
     with _mode_lock:
         _mode["provider"] = provider
         if model:
-            key = "grok_model" if provider == "grok" else "cursor_model"
+            key = "openai_model" if provider == "openai" else "cursor_model"
             if provider != "local":
                 _mode[key] = model.strip()
         snap = dict(_mode)

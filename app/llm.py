@@ -98,8 +98,8 @@ def active_name() -> str:
     mode = config.llm_mode()
     if mode["provider"] == "cursor":
         return "Cursor/" + mode["cursor_model"]
-    if mode["provider"] == "grok":
-        return "Open API/" + mode["grok_model"]
+    if mode["provider"] == "openai":
+        return "Open API/" + mode["openai_model"]
     return config.LLM_MODEL
 
 
@@ -226,12 +226,12 @@ def cursor_models() -> tuple[list[dict], str]:
     return models, error
 
 
-def _grok_request(payload: dict, stream: bool = False):
-    key = config.GROK_API_KEY.strip()
+def _openai_request(payload: dict, stream: bool = False):
+    key = config.OPENAI_API_KEY.strip()
     if not key:
-        raise LLMError("Для Open API задайте GROK_API_KEY в .env и перезапустите сервер.")
+        raise LLMError("Для Open API задайте OPENAI_API_KEY в .env и перезапустите сервер.")
     req = urllib.request.Request(
-        config.GROK_BASE_URL + "/chat/completions",
+        config.OPENAI_BASE_URL + "/chat/completions",
         data=json.dumps(payload).encode("utf-8"),
         headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
         method="POST",
@@ -242,12 +242,12 @@ def _grok_request(payload: dict, stream: bool = False):
         body = e.read().decode("utf-8", errors="replace")[:300]
         raise LLMError(f"Open API ответил {e.code}: {body}") from e
     except urllib.error.URLError as e:
-        raise LLMError(f"Open API недоступен ({config.GROK_BASE_URL}): {e}") from e
+        raise LLMError(f"Open API недоступен ({config.OPENAI_BASE_URL}): {e}") from e
 
 
-def _grok_payload(messages: list[dict], *, max_tokens: int, temperature: float, json_mode: bool, stream: bool) -> dict:
+def _openai_payload(messages: list[dict], *, max_tokens: int, temperature: float, json_mode: bool, stream: bool) -> dict:
     payload = {
-        "model": config.llm_mode()["grok_model"],
+        "model": config.llm_mode()["openai_model"],
         "messages": messages,
         "max_tokens": max_tokens,
         "temperature": temperature,
@@ -258,10 +258,10 @@ def _grok_payload(messages: list[dict], *, max_tokens: int, temperature: float, 
     return payload
 
 
-def _grok_chat(messages: list[dict], *, json_mode: bool, max_tokens: int, temperature: float) -> tuple[str, Usage]:
+def _openai_chat(messages: list[dict], *, json_mode: bool, max_tokens: int, temperature: float) -> tuple[str, Usage]:
     t0 = time.time()
     with _lock:
-        with _grok_request(_grok_payload(messages, max_tokens=max_tokens, temperature=temperature,
+        with _openai_request(_openai_payload(messages, max_tokens=max_tokens, temperature=temperature,
                                          json_mode=json_mode, stream=False)) as r:
             data = json.loads(r.read().decode("utf-8"))
     choice = (data.get("choices") or [{}])[0]
@@ -270,11 +270,11 @@ def _grok_chat(messages: list[dict], *, json_mode: bool, max_tokens: int, temper
     return text, Usage(int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0), time.time() - t0, 1)
 
 
-def _grok_stream(messages: list[dict], usage: Usage | None, *, max_tokens: int, temperature: float) -> Iterator[str]:
+def _openai_stream(messages: list[dict], usage: Usage | None, *, max_tokens: int, temperature: float) -> Iterator[str]:
     t0 = time.time()
     prompt_tokens = completion_tokens = 0
     with _lock:
-        with _grok_request(_grok_payload(messages, max_tokens=max_tokens, temperature=temperature,
+        with _openai_request(_openai_payload(messages, max_tokens=max_tokens, temperature=temperature,
                                          json_mode=False, stream=True), stream=True) as r:
             for raw in r:
                 line = raw.decode("utf-8", errors="replace").strip()
@@ -297,26 +297,26 @@ def _grok_stream(messages: list[dict], usage: Usage | None, *, max_tokens: int, 
         usage.add(Usage(prompt_tokens, completion_tokens, time.time() - t0, 1))
 
 
-def grok_models() -> tuple[list[dict], str]:
-    key = config.GROK_API_KEY.strip()
+def openai_models() -> tuple[list[dict], str]:
+    key = config.OPENAI_API_KEY.strip()
     if not key:
         return [], "нет ключа Open API"
     req = urllib.request.Request(
-        config.GROK_BASE_URL + "/models",
+        config.OPENAI_BASE_URL + "/models",
         headers={"Authorization": "Bearer " + key},
     )
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             data = json.loads(r.read().decode("utf-8"))
     except Exception as e:
-        return [{"id": config.llm_mode()["grok_model"], "name": config.llm_mode()["grok_model"]}], str(e)
+        return [{"id": config.llm_mode()["openai_model"], "name": config.llm_mode()["openai_model"]}], str(e)
     models = []
     for m in data.get("data") or data.get("models") or []:
         mid = m.get("id") if isinstance(m, dict) else None
         if mid:
             models.append({"id": mid, "name": mid})
     if not models:
-        models = [{"id": config.GROK_MODEL, "name": config.GROK_MODEL}]
+        models = [{"id": config.OPENAI_MODEL, "name": config.OPENAI_MODEL}]
     return models, ""
 
 
@@ -324,8 +324,8 @@ def chat(messages: list[dict], *, json_mode: bool = False, max_tokens: int = 512
          temperature: float = 0.0, model: str | None = None) -> tuple[str, Usage]:
     if _provider() == "cursor":
         return _cursor_chat(messages, json_mode=json_mode)
-    if _provider() == "grok":
-        return _grok_chat(messages, json_mode=json_mode, max_tokens=max_tokens, temperature=temperature)
+    if _provider() == "openai":
+        return _openai_chat(messages, json_mode=json_mode, max_tokens=max_tokens, temperature=temperature)
     payload = {
         "model": model or config.LLM_MODEL,
         "messages": messages,
@@ -350,8 +350,8 @@ def chat_stream(messages: list[dict], *, max_tokens: int = 700, temperature: flo
     if _provider() == "cursor":
         yield from _cursor_stream(messages, usage)
         return
-    if _provider() == "grok":
-        yield from _grok_stream(messages, usage, max_tokens=max_tokens, temperature=temperature)
+    if _provider() == "openai":
+        yield from _openai_stream(messages, usage, max_tokens=max_tokens, temperature=temperature)
         return
     payload = {
         "model": model or config.LLM_MODEL,

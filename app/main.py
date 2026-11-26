@@ -187,20 +187,20 @@ def llm_settings(u: dict = Depends(current_user)):
     if mode["provider"] == "cursor":
         models, err = llm.cursor_models()
         external_model = mode["cursor_model"]
-    elif mode["provider"] == "grok":
-        models, err = llm.grok_models()
-        external_model = mode["grok_model"]
+    elif mode["provider"] == "openai":
+        models, err = llm.openai_models()
+        external_model = mode["openai_model"]
     if external_model and not any(m["id"] == external_model for m in models):
         models = [{"id": external_model, "name": external_model}] + models
     return {
         "provider": mode["provider"],
         "local_model": config.LLM_MODEL,
         "cursor_model": mode["cursor_model"],
-        "grok_model": mode["grok_model"],
+        "openai_model": mode["openai_model"],
         "external_model": external_model,
         "cursor_models": models,
         "cursor_key": bool(config.CURSOR_API_KEY.strip()),
-        "grok_key": bool(config.GROK_API_KEY.strip()),
+        "openai_key": bool(config.OPENAI_API_KEY.strip()),
         "cursor_error": err,
         "note": ("Внешний режим отправляет фрагменты регламента наружу. "
                  "Эмбеддинги и поиск остаются локальными. Для сдачи жюри нужен локальный режим."),
