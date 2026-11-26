@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RegBot — ответы по регламентам</title>
+<link rel="stylesheet" href="/static/style.css?v=2">
+</head>
+<body>
+<div id="login" class="login hidden">
+  <div class="login-card">
+    <h1>RegBot</h1>
+    <p class="muted">Помощник по корпоративным регламентам. Работает во внутреннем контуре, на локальной модели.</p>
+    <p class="muted small">Демо-вход (имитация корпоративной авторизации, пароль <b>demo</b>):</p>
+    <div id="userCards"></div>
+  </div>
+</div>
+
+<div id="app" class="app hidden">
+  <header>
+    <div class="brand">RegBot <span class="muted small">ответы по регламентам</span></div>
+    <nav>
+      <button data-tab="chat" class="active">Чат</button>
+      <button data-tab="docs">Регламенты</button>
+      <button data-tab="quality" class="qonly">Служба качества</button>
+      <button data-tab="analytics" class="qonly">Аналитика</button>
+    </nav>
+    <div class="llm-switch" id="llmSwitch" title="Эмбеддинги всегда локальные. Внешний режим отправляет фрагменты регламента в Cursor.">
+      <select id="llmProvider" aria-label="Источник модели">
+        <option value="local">Локальная</option>
+        <option value="grok">Open API</option>
+        <option value="cursor">Cursor</option>
+      </select>
+      <select id="llmModel" aria-label="Модель"></select>
+      <span id="llmHint" class="muted small"></span>
+    </div>
+    <div class="who"><span id="whoami"></span> <button id="logout" class="link">выйти</button></div>
+  </header>
+
+  <section id="tab-chat" class="tab">
+    <div id="notes"></div>
+    <div id="messages" class="messages"></div>
+    <div id="chips" class="chips"></div>
+    <form id="form" class="composer">
+      <textarea id="input" rows="1" placeholder="Задайте вопрос по регламентам, например: в какой срок нужно создать заявку на пресейл?"></textarea>
+      <button id="send" type="submit">Отправить</button>
+    </form>
+    <div class="hint muted small">Отвечаю только по тексту регламентов. Нет ответа или он неоднозначен — подключаю службу качества по почте.
+      <button id="newchat" class="link">Новый диалог</button></div>
+  </section>
+
+  <section id="tab-docs" class="tab hidden"><div id="docsBox" class="panel"></div></section>
+  <section id="tab-quality" class="tab hidden"><div id="qualityBox" class="panel"></div></section>
+  <section id="tab-analytics" class="tab hidden"><div id="analyticsBox" class="panel"></div></section>
+</div>
+
+<div id="modal" class="modal hidden"><div class="modal-card"><button id="modalClose" class="link close">закрыть ✕</button><div id="modalBody"></div></div></div>
+<script src="/static/app.js?v=4"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+[
+  {"login": "ivanov", "password": "demo", "name": "Иванов Игорь", "email": "ivanov@company.local", "role": "employee", "position": "Менеджер по продаже решений"},
+  {"login": "smirnova", "password": "demo", "name": "Смирнова Анна", "email": "smirnova@company.local", "role": "employee", "position": "Аккаунт-менеджер"},
+  {"login": "petrova", "password": "demo", "name": "Петрова Юлия", "email": "petrova@company.local", "role": "quality", "position": "Менеджер по качеству"}
+]

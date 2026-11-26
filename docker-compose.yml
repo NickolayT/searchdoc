@@ -1,0 +1,33 @@
+# Стенд во внутреннем контуре: приложение + локальный Ollama. Внешние API не используются.
+# Для GPU раскомментируйте блок deploy (нужен nvidia-container-toolkit).
+services:
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama:/root/.ollama
+    restart: unless-stopped
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+
+  app:
+    build: .
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:7b-instruct}
+      EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+      STATE_DIR: /app/state
+      QUALITY_EMAIL: ${QUALITY_EMAIL:-quality@company.local}
+      SMTP_HOST: ${SMTP_HOST:-}
+      IMAP_HOST: ${IMAP_HOST:-}
+    volumes:
+      - appdata:/app/state
+    ports:
+      - "8000:8000"
+    depends_on: [ollama]
+    restart: unless-stopped
+
+volumes:
+  ollama:
+  appdata:

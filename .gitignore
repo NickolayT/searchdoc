@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.env
+scratch/
+data/app.db
+data/llm_mode.json
+data/.secret
+data/outbox/
+data/state/
+*.zip
