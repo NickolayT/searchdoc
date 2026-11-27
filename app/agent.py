@@ -91,7 +91,8 @@ JUDGE_SYSTEM = """Ты проверяешь, помогает ли фрагме�
 
 def judge_fragment(ctx: Ctx, question: str, n: int, h: Hit) -> bool:
     prompt = f"ФРАГМЕНТ:\n{_fmt_evidence([(n, h)])}\n\nВОПРОС: {question}\nОтвет (ДА или НЕТ):"
-    out, u = llm.chat([{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": prompt}], max_tokens=3)
+    out, u = llm.chat([{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": prompt}],
+                      max_tokens=20, disable_thinking=True)
     ctx.usage.add(u)
     return out.strip().upper().startswith("ДА")
 
@@ -410,6 +411,7 @@ def _run(ctx: Ctx, state: dict) -> Iterator[dict]:
                 yield {"type": "delta", "text": chunk}
                 emitted = len(buf)
                 streamed = True
+    buf = re.sub(r"<think>.*?</think>", "", buf, flags=re.DOTALL)
     m = STATUS_RE.search(buf)
     if status is None:
         status = _norm_status(m.group(1)) if m else ("ОТВЕТ" if CITE_RE.search(buf) else "НЕТ_ДАННЫХ")

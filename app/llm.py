@@ -245,7 +245,8 @@ def _openai_request(payload: dict, stream: bool = False):
         raise LLMError(f"Open API недоступен ({config.OPENAI_BASE_URL}): {e}") from e
 
 
-def _openai_payload(messages: list[dict], *, max_tokens: int, temperature: float, json_mode: bool, stream: bool) -> dict:
+def _openai_payload(messages: list[dict], *, max_tokens: int, temperature: float, json_mode: bool, stream: bool,
+                  disable_thinking: bool = False) -> dict:
     payload = {
         "model": config.llm_mode()["openai_model"],
         "messages": messages,
@@ -255,17 +256,28 @@ def _openai_payload(messages: list[dict], *, max_tokens: int, temperature: float
     }
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
+    if disable_thinking:
+        payload["thinking"] = {"enable": False}
     return payload
 
 
-def _openai_chat(messages: list[dict], *, json_mode: bool, max_tokens: int, temperature: float) -> tuple[str, Usage]:
+def _strip_thinking(text: str) -> str:
+    import re
+    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
+
+
+def _openai_chat(messages: list[dict], *, json_mode: bool, max_tokens: int, temperature: float,
+               disable_thinking: bool = False) -> tuple[str, Usage]:
     t0 = time.time()
     with _lock:
         with _openai_request(_openai_payload(messages, max_tokens=max_tokens, temperature=temperature,
-                                         json_mode=json_mode, stream=False)) as r:
+                                         json_mode=json_mode, stream=False,
+                                         disable_thinking=disable_thinking)) as r:
             data = json.loads(r.read().decode("utf-8"))
     choice = (data.get("choices") or [{}])[0]
     text = (choice.get("message") or {}).get("content") or ""
+    if disable_thinking:
+        text = _strip_thinking(text)
     usage = data.get("usage") or {}
     return text, Usage(int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0), time.time() - t0, 1)
 
@@ -321,11 +333,13 @@ def openai_models() -> tuple[list[dict], str]:
 
 
 def chat(messages: list[dict], *, json_mode: bool = False, max_tokens: int = 512,
-         temperature: float = 0.0, model: str | None = None) -> tuple[str, Usage]:
+         temperature: float = 0.0, model: str | None = None,
+         disable_thinking: bool = False) -> tuple[str, Usage]:
     if _provider() == "cursor":
         return _cursor_chat(messages, json_mode=json_mode)
     if _provider() == "openai":
-        return _openai_chat(messages, json_mode=json_mode, max_tokens=max_tokens, temperature=temperature)
+        return _openai_chat(messages, json_mode=json_mode, max_tokens=max_tokens, temperature=temperature,
+                            disable_thinking=disable_thinking)
     payload = {
         "model": model or config.LLM_MODEL,
         "messages": messages,
