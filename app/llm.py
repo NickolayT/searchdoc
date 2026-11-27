@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import json
-import threading
 import time
 import urllib.request
 from dataclasses import dataclass
@@ -32,9 +31,6 @@ class Usage:
         self.completion_tokens += other.completion_tokens
         self.seconds += other.seconds
         self.calls += other.calls
-
-
-_lock = threading.Lock()  # CPU-инференс последовательный: одна генерация за раз
 
 
 def active_name() -> str:
@@ -94,11 +90,10 @@ def _strip_thinking(text: str) -> str:
 def _openai_chat(messages: list[dict], *, json_mode: bool, max_tokens: int, temperature: float,
                disable_thinking: bool = True) -> tuple[str, Usage]:
     t0 = time.time()
-    with _lock:
-        with _openai_request(_openai_payload(messages, max_tokens=max_tokens, temperature=temperature,
-                                         json_mode=json_mode, stream=False,
-                                         disable_thinking=disable_thinking)) as r:
-            data = json.loads(r.read().decode("utf-8"))
+    with _openai_request(_openai_payload(messages, max_tokens=max_tokens, temperature=temperature,
+                                     json_mode=json_mode, stream=False,
+                                     disable_thinking=disable_thinking)) as r:
+        data = json.loads(r.read().decode("utf-8"))
     choice = (data.get("choices") or [{}])[0]
     text = (choice.get("message") or {}).get("content") or ""
     # MiniMax часто всё равно пишет <think>…</think> — всегда вырезаем
@@ -171,8 +166,7 @@ def _openai_stream(messages: list[dict], usage: Usage | None, *, max_tokens: int
                 prompt_tokens = int(u.get("prompt_tokens") or prompt_tokens)
                 completion_tokens = int(u.get("completion_tokens") or completion_tokens)
 
-    with _lock:
-        yield from _filter_thinking_stream(_raw())
+    yield from _filter_thinking_stream(_raw())
     if usage is not None:
         usage.add(Usage(prompt_tokens, completion_tokens, time.time() - t0, 1))
 

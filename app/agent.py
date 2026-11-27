@@ -97,12 +97,23 @@ def judge_fragment(ctx: Ctx, question: str, n: int, h: Hit) -> bool:
     return out.strip().upper().startswith("ДА")
 
 
-GREETING_RE = re.compile(r"^\s*(привет|здравствуй|добрый\s+(день|вечер|утро)|хай|спасибо|благодарю|ок|окей|понятно|ясно|пока)\b[\s!.,]*$", re.I)
+GREETING_RE = re.compile(
+    r"^\s*(привет|здравствуй(те)?|добрый\s+(день|вечер|утро)|хай|hello|hi|"
+    r"спасибо|благодарю|ок|окей|понятно|ясно|пока|"
+    r"как\s+(дела|жизнь|ты|вы)|как\s+\w+\s+прошл\w+)\b[\s!.,?]*$",
+    re.I,
+)
 # Вопросы про конкурс и инфраструктуру решения, а не про процессы в регламентах.
 META_RE = re.compile(
     r"хакатон|жюри|\bпитч|gpu|видеопамят|эмбеддинг|embedding|реранк|rerank|"
     r"репозитор|конкурсн\w*\s+видео|критери\w+\s+оценк|отключ\w+\s+интернет|"
     r"локальн\w+\s+модел|\bстенд\b",
+    re.I,
+)
+# Явный оффтоп без LLM: погода, валюта, спорт, новости и т.п.
+OFFTOPIC_RE = re.compile(
+    r"курс\s+(доллар|евро|юан|валют)|доллар|евро\b|погода|прогноз|"
+    r"новост|футбол|хоккей|матч|кто\s+президент|столиц\w+\s+",
     re.I,
 )
 DONT_KNOW_RE = re.compile(r"(не знаю|не уверен|затрудн|не понимаю|без разницы|любо[йе]|покажи все|все вариант|не помню|не в курсе)", re.I)
@@ -200,7 +211,7 @@ def analyze(ctx: Ctx, state: dict) -> dict:
     text = ctx.text.strip()
     if GREETING_RE.match(text):
         return {"intent": "smalltalk", "question": text}
-    if META_RE.search(text):
+    if META_RE.search(text) or OFFTOPIC_RE.search(text):
         return {"intent": "offtopic", "question": text}
     hist = _hist_text(ctx.sid, 6, skip_last=True)
     prompt = (f"История диалога:\n{hist}\n\n" if hist else "") + f"Новое сообщение пользователя: {text}"
