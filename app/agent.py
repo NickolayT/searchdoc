@@ -92,7 +92,7 @@ JUDGE_SYSTEM = """Ты проверяешь, помогает ли фрагме�
 def judge_fragment(ctx: Ctx, question: str, n: int, h: Hit) -> bool:
     prompt = f"ФРАГМЕНТ:\n{_fmt_evidence([(n, h)])}\n\nВОПРОС: {question}\nОтвет (ДА или НЕТ):"
     out, u = llm.chat([{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": prompt}],
-                      max_tokens=20, disable_thinking=True)
+                      max_tokens=64, disable_thinking=True)
     ctx.usage.add(u)
     return out.strip().upper().startswith("ДА")
 
