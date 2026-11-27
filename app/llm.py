@@ -1,8 +1,6 @@
-"""Клиент LLM: локальная Ollama или внешние модели Cursor.
+"""Клиент LLM: Cursor и OpenAI.
 
-Эмбеддинги всегда считаются локально (bge-m3): тексты регламентов в облако
-эмбеддингов не уходят. Внешний режим включается переключателем и затрагивает
-только генерацию (разбор вопроса, проверка фрагментов, ответ).
+Эмбеддинги через OpenAI API (text-embedding-3-small).
 """
 from __future__ import annotations
 
@@ -12,7 +10,6 @@ import tempfile
 import threading
 import time
 import urllib.request
-import urllib.error
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
@@ -66,41 +63,11 @@ def _fix_windows_bridge_select() -> None:
 _fix_windows_bridge_select()
 
 
-def _no_think(payload: dict) -> dict:
-    """Для «думающих» моделей (Qwen3, DeepSeek-R1) отключаем рассуждения: нужен быстрый и строгий ответ."""
-    model = str(payload.get("model", ""))
-    if model.startswith(("qwen3", "deepseek-r1")):
-        payload["think"] = False
-    if model.startswith("qwen3"):  # мягкий переключатель Qwen3 в тексте промпта
-        msgs = [dict(m) for m in payload["messages"]]
-        for m in reversed(msgs):
-            if m["role"] == "user":
-                m["content"] = m["content"] + "\n/no_think"
-                break
-        payload["messages"] = msgs
-    return payload
-
-
-def _post(path: str, payload: dict, stream: bool = False):
-    req = urllib.request.Request(
-        config.OLLAMA_URL + path,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        return urllib.request.urlopen(req, timeout=config.LLM_TIMEOUT)
-    except urllib.error.URLError as e:  # pragma: no cover
-        raise LLMError(f"Ollama недоступна ({config.OLLAMA_URL}): {e}") from e
-
-
 def active_name() -> str:
     mode = config.llm_mode()
     if mode["provider"] == "cursor":
         return "Cursor/" + mode["cursor_model"]
-    if mode["provider"] == "openai":
-        return "Open API/" + mode["openai_model"]
-    return config.LLM_MODEL
+    return "Open API/" + mode["openai_model"]
 
 
 def _provider() -> str:
@@ -337,26 +304,8 @@ def chat(messages: list[dict], *, json_mode: bool = False, max_tokens: int = 512
          disable_thinking: bool = False) -> tuple[str, Usage]:
     if _provider() == "cursor":
         return _cursor_chat(messages, json_mode=json_mode)
-    if _provider() == "openai":
-        return _openai_chat(messages, json_mode=json_mode, max_tokens=max_tokens, temperature=temperature,
-                            disable_thinking=disable_thinking)
-    payload = {
-        "model": model or config.LLM_MODEL,
-        "messages": messages,
-        "stream": False,
-        "keep_alive": config.LLM_KEEP_ALIVE,
-        "options": {"temperature": temperature, "num_predict": max_tokens,
-                    "num_ctx": config.LLM_NUM_CTX, "seed": 7},
-    }
-    if json_mode:
-        payload["format"] = "json"
-    _no_think(payload)
-    t0 = time.time()
-    with _lock:
-        with _post("/api/chat", payload) as r:
-            data = json.loads(r.read().decode("utf-8"))
-    u = Usage(data.get("prompt_eval_count", 0), data.get("eval_count", 0), time.time() - t0, 1)
-    return data.get("message", {}).get("content", ""), u
+    return _openai_chat(messages, json_mode=json_mode, max_tokens=max_tokens, temperature=temperature,
+                        disable_thinking=disable_thinking)
 
 
 def chat_stream(messages: list[dict], *, max_tokens: int = 700, temperature: float = 0.0,
@@ -364,46 +313,28 @@ def chat_stream(messages: list[dict], *, max_tokens: int = 700, temperature: flo
     if _provider() == "cursor":
         yield from _cursor_stream(messages, usage)
         return
-    if _provider() == "openai":
-        yield from _openai_stream(messages, usage, max_tokens=max_tokens, temperature=temperature)
-        return
-    payload = {
-        "model": model or config.LLM_MODEL,
-        "messages": messages,
-        "stream": True,
-        "keep_alive": config.LLM_KEEP_ALIVE,
-        "options": {"temperature": temperature, "num_predict": max_tokens,
-                    "num_ctx": config.LLM_NUM_CTX, "seed": 7},
-    }
-    _no_think(payload)
-    t0 = time.time()
-    with _lock:
-        with _post("/api/chat", payload) as r:
-            for line in r:
-                if not line.strip():
-                    continue
-                d = json.loads(line.decode("utf-8"))
-                if d.get("message", {}).get("content"):
-                    yield d["message"]["content"]
-                if d.get("done"):
-                    if usage is not None:
-                        usage.prompt_tokens += d.get("prompt_eval_count", 0)
-                        usage.completion_tokens += d.get("eval_count", 0)
-                        usage.seconds += time.time() - t0
-                        usage.calls += 1
-                    break
+    yield from _openai_stream(messages, usage, max_tokens=max_tokens, temperature=temperature)
+    return
 
 
 def embed(texts: list[str]) -> np.ndarray:
-    """Эмбеддинги (локальная модель bge-m3), нормализованные."""
+    """Эмбеддинги через OpenAI API, нормализованные."""
+    if not config.OPENAI_API_KEY.strip():
+        raise LLMError("Для эмбеддингов задайте OPENAI_API_KEY в .env")
     out: list[list[float]] = []
     B = 16
     for i in range(0, len(texts), B):
         batch = texts[i:i + B]
-        with _post("/api/embed", {"model": config.EMBED_MODEL, "input": batch,
-                                  "keep_alive": config.LLM_KEEP_ALIVE}) as r:
+        payload = {"model": config.OPENAI_EMBED_MODEL, "input": batch}
+        req = urllib.request.Request(
+            config.OPENAI_BASE_URL + "/embeddings",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Authorization": "Bearer " + config.OPENAI_API_KEY, "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=config.LLM_TIMEOUT) as r:
             data = json.loads(r.read().decode("utf-8"))
-        out.extend(data["embeddings"])
+        out.extend(d["embedding"] for d in data["data"])
     arr = np.asarray(out, dtype=np.float32)
     n = np.linalg.norm(arr, axis=1, keepdims=True)
     n[n == 0] = 1
@@ -412,12 +343,19 @@ def embed(texts: list[str]) -> np.ndarray:
 
 def is_up() -> dict:
     try:
-        with urllib.request.urlopen(config.OLLAMA_URL + "/api/tags", timeout=3) as r:
-            tags = json.loads(r.read().decode("utf-8"))
-        names = [m["name"] for m in tags.get("models", [])]
-        return {"up": True, "models": names,
-                "llm_ok": any(n.startswith(config.LLM_MODEL.split(":")[0]) for n in names),
-                "embed_ok": any(n.startswith(config.EMBED_MODEL) for n in names)}
+        req = urllib.request.Request(
+            config.OPENAI_BASE_URL + "/models",
+            headers={"Authorization": "Bearer " + config.OPENAI_API_KEY},
+        )
+        with urllib.request.urlopen(req, timeout=5) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        models = [m.get("id", "") for m in data.get("data", [])]
+        return {
+            "up": True,
+            "models": models,
+            "llm_ok": config.OPENAI_MODEL in models,
+            "embed_ok": config.OPENAI_EMBED_MODEL in models,
+        }
     except Exception as e:
         return {"up": False, "error": str(e), "models": []}
 

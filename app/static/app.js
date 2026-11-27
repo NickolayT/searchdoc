@@ -39,14 +39,13 @@ async function loadLlm() {
     const s = await api("/api/llm");
     const p = $("#llmProvider"), m = $("#llmModel");
     p.value = s.provider;
-    const external = s.provider === "cursor" || s.provider === "openai";
-    const selected = s.provider === "openai" ? s.openai_model : s.provider === "cursor" ? s.cursor_model : s.local_model;
-    const list = external
+    const isCursor = s.provider === "cursor";
+    const selected = isCursor ? s.cursor_model : s.openai_model;
+    const list = isCursor
       ? (s.cursor_models.length ? s.cursor_models : [{ id: selected, name: selected }])
-      : [{ id: s.local_model, name: s.local_model + " · Ollama" }];
+      : [{ id: s.openai_model, name: s.openai_model }];
     m.innerHTML = list.map(x => `<option value="${esc(x.id)}">${esc(x.name || x.id)}</option>`).join("");
     m.value = selected;
-    m.disabled = !external;
     const missing = s.provider === "openai" && !s.openai_key ? "Нет ключа Open API в .env" : (s.provider === "cursor" && !s.cursor_key ? "Нет CURSOR_API_KEY в .env" : (s.cursor_error || s.note || ""));
     p.title = missing;
     m.title = missing;
@@ -60,7 +59,6 @@ $("#llmProvider").onchange = async () => {
 };
 $("#llmModel").onchange = async () => {
   const provider = $("#llmProvider").value;
-  if (provider === "local") return;
   await post("/api/llm", { provider, model: $("#llmModel").value });
 };
 
