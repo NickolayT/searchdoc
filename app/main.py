@@ -182,26 +182,16 @@ class LlmIn(BaseModel):
 @app.get("/api/llm")
 def llm_settings(u: dict = Depends(current_user)):
     mode = config.llm_mode()
-    models, err = ([], "")
-    external_model = mode["cursor_model"]
-    if mode["provider"] == "cursor":
-        models, err = llm.cursor_models()
-        external_model = mode["cursor_model"]
-    elif mode["provider"] == "openai":
-        models, err = llm.openai_models()
-        external_model = mode["openai_model"]
+    models, err = llm.openai_models()
+    external_model = mode["openai_model"]
     if external_model and not any(m["id"] == external_model for m in models):
         models = [{"id": external_model, "name": external_model}] + models
     return {
         "provider": mode["provider"],
         "local_model": config.LLM_MODEL,
-        "cursor_model": mode["cursor_model"],
         "openai_model": mode["openai_model"],
         "external_model": external_model,
-        "cursor_models": models,
-        "cursor_key": bool(config.CURSOR_API_KEY.strip()),
         "openai_key": bool(config.OPENAI_API_KEY.strip()),
-        "cursor_error": err,
         "note": ("Внешний режим отправляет фрагменты регламента наружу. "
                  "Эмбеддинги и поиск остаются локальными. Для сдачи жюри нужен локальный режим."),
     }
@@ -213,8 +203,6 @@ def llm_settings_set(body: LlmIn, u: dict = Depends(current_user)):
         mode = config.set_llm_mode(body.provider, body.model)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
-    if body.provider == "cursor":
-        llm._models_cache["ts"] = 0.0
     return {"ok": True, **mode}
 
 

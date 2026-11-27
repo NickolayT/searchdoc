@@ -35,7 +35,7 @@ INDEX_DIR = STATE_DIR / "index"
 DB_PATH = Path(_get("DB_PATH", str(STATE_DIR / "app.db")))
 OUTBOX_DIR = STATE_DIR / "outbox"
 
-# --- LLM провайдеры (Cursor, OpenAI) ---
+# --- LLM провайдеры ---
 LLM_MODEL = _get("LLM_MODEL", "qwen2.5:7b-instruct")
 EMBED_MODEL = _get("EMBED_MODEL", "bge-m3")
 LLM_TIMEOUT = float(_get("LLM_TIMEOUT", "600"))
@@ -43,11 +43,6 @@ LLM_NUM_CTX = int(_get("LLM_NUM_CTX", "6144"))
 LLM_KEEP_ALIVE = _get("LLM_KEEP_ALIVE", "30m")
 LLM_JUDGE = _get("LLM_JUDGE", "1") == "1"
 LLM_VERIFY = _get("LLM_VERIFY", "1") == "1"
-
-# Внешние модели Cursor (только генерация ответа; эмбеддинги всегда локальные).
-# Ключ: Cursor Dashboard → Integrations. Пустой ключ — переключатель есть, вызов не уйдёт.
-CURSOR_API_KEY = _get("CURSOR_API_KEY", "")
-CURSOR_MODEL = _get("CURSOR_MODEL", "composer-2.5")
 
 # Open API (OpenAI-совместимый /chat/completions). Эмбеддинги через OpenAI API.
 OPENAI_API_KEY = _get("OPENAI_API_KEY", "")
@@ -58,7 +53,6 @@ OPENAI_EMBED_MODEL = _get("OPENAI_EMBED_MODEL", "text-embedding-3-small")
 _mode_lock = threading.Lock()
 _mode = {
     "provider": _get("LLM_PROVIDER", "openai"),
-    "cursor_model": CURSOR_MODEL,
     "openai_model": OPENAI_MODEL,
 }
 
@@ -75,10 +69,8 @@ def _load_mode() -> None:
         data = json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return
-    if data.get("provider") in ("cursor", "openai"):
+    if data.get("provider") in ("openai",):
         _mode["provider"] = data["provider"]
-    if data.get("cursor_model"):
-        _mode["cursor_model"] = str(data["cursor_model"])
     if data.get("openai_model"):
         _mode["openai_model"] = str(data["openai_model"])
 
@@ -89,13 +81,12 @@ def llm_mode() -> dict:
 
 
 def set_llm_mode(provider: str, model: str | None = None) -> dict:
-    if provider not in ("cursor", "openai"):
-        raise ValueError("provider должен быть cursor или openai")
+    if provider not in ("openai",):
+        raise ValueError("provider должен быть openai")
     with _mode_lock:
         _mode["provider"] = provider
         if model:
-            key = "openai_model" if provider == "openai" else "cursor_model"
-            _mode[key] = model.strip()
+            _mode["openai_model"] = model.strip()
         snap = dict(_mode)
     path = _mode_path()
     path.parent.mkdir(parents=True, exist_ok=True)

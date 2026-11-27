@@ -1,4 +1,4 @@
-# Стенд: приложение с внешними API (Cursor, OpenAI). Эмбеддинги через OpenAI API.
+# Стенд: приложение с OpenAI API. Эмбеддинги через OpenAI API.
 # Для GPU раскомментируйте блок deploy (нужен nvidia-container-toolkit).
 services:
   app:

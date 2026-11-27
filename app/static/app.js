@@ -39,18 +39,15 @@ async function loadLlm() {
     const s = await api("/api/llm");
     const p = $("#llmProvider"), m = $("#llmModel");
     p.value = s.provider;
-    const isCursor = s.provider === "cursor";
-    const selected = isCursor ? s.cursor_model : s.openai_model;
-    const list = isCursor
-      ? (s.cursor_models.length ? s.cursor_models : [{ id: selected, name: selected }])
-      : [{ id: s.openai_model, name: s.openai_model }];
+    const selected = s.openai_model;
+    const list = [{ id: s.openai_model, name: s.openai_model }];
     m.innerHTML = list.map(x => `<option value="${esc(x.id)}">${esc(x.name || x.id)}</option>`).join("");
     m.value = selected;
-    const missing = s.provider === "openai" && !s.openai_key ? "Нет ключа Open API в .env" : (s.provider === "cursor" && !s.cursor_key ? "Нет CURSOR_API_KEY в .env" : (s.cursor_error || s.note || ""));
+    const missing = !s.openai_key ? "Нет ключа Open API в .env" : (s.note || "");
     p.title = missing;
     m.title = missing;
     const hint = $("#llmHint");
-    if (hint) hint.textContent = (s.provider === "openai" && !s.openai_key) || (s.provider === "cursor" && !s.cursor_key) ? "нужен ключ" : "";
+    if (hint) hint.textContent = !s.openai_key ? "нужен ключ" : "";
   } catch { }
 }
 $("#llmProvider").onchange = async () => {

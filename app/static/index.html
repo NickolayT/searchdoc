@@ -25,12 +25,10 @@
       <button data-tab="quality" class="qonly">Служба качества</button>
       <button data-tab="analytics" class="qonly">Аналитика</button>
     </nav>
-    <div class="llm-switch" id="llmSwitch" title="Эмбеддинги через OpenAI API.">
+<div class="llm-switch" id="llmSwitch" title="Эмбеддинги через OpenAI API." style="display:none">
       <select id="llmProvider" aria-label="Источник модели">
         <option value="openai">Open API</option>
-        <option value="cursor">Cursor</option>
       </select>
-      <select id="llmModel" aria-label="Модель"></select>
       <span id="llmHint" class="muted small"></span>
     </div>
     <div class="who"><span id="whoami"></span> <button id="logout" class="link">выйти</button></div>

@@ -1,17 +1,14 @@
-"""Клиент LLM: Cursor и OpenAI.
+"""Клиент LLM: OpenAI API.
 
 Эмбеддинги через OpenAI API (text-embedding-3-small).
 """
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 import threading
 import time
 import urllib.request
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Iterator
 
 import numpy as np
@@ -40,157 +37,13 @@ class Usage:
 _lock = threading.Lock()  # CPU-инференс последовательный: одна генерация за раз
 
 
-def _fix_windows_bridge_select() -> None:
-    """На Windows select() не ждёт канал stderr моста Cursor и падает с WinError 10038."""
-    if os.name != "nt":
-        return
-    import selectors
-
-    original = selectors.SelectSelector.select
-
-    def select(self, timeout=None):  # type: ignore[no-untyped-def]
-        try:
-            return original(self, timeout)
-        except OSError as e:
-            if getattr(e, "winerror", None) != 10038:
-                raise
-            time.sleep(0.05 if timeout is None else min(0.05, max(0.0, timeout)))
-            return [], [], []
-
-    selectors.SelectSelector.select = select  # type: ignore[method-assign]
-
-
-_fix_windows_bridge_select()
-
-
 def active_name() -> str:
     mode = config.llm_mode()
-    if mode["provider"] == "cursor":
-        return "Cursor/" + mode["cursor_model"]
     return "Open API/" + mode["openai_model"]
 
 
 def _provider() -> str:
     return config.llm_mode()["provider"]
-
-
-def _cursor_prompt(messages: list[dict], *, json_mode: bool) -> str:
-    parts = []
-    for m in messages:
-        if m.get("role") == "system":
-            parts.append("ИНСТРУКЦИЯ:\n" + m.get("content", ""))
-        else:
-            parts.append(m.get("content", ""))
-    tail = ("Ответь сразу текстом, без инструментов, без файлов и без пояснений вне заданного формата. "
-            "Рабочая папка пустая и к вопросу не относится.")
-    if json_mode:
-        tail += " Верни только один JSON-объект, без markdown."
-    parts.append(tail)
-    return "\n\n".join(parts)
-
-
-def _cursor_options():
-    from cursor_sdk import AgentOptions, LocalAgentOptions
-
-    key = config.CURSOR_API_KEY.strip()
-    if not key:
-        raise LLMError(
-            "Внешние модели выключены: задайте CURSOR_API_KEY в .env "
-            "(Cursor Dashboard → Integrations) и перезапустите сервер. "
-            "Поиск по регламентам остаётся локальным."
-        )
-    cwd = Path(tempfile.gettempdir()) / "regbot_cursor"
-    cwd.mkdir(parents=True, exist_ok=True)
-    return AgentOptions(
-        api_key=key,
-        model=config.llm_mode()["cursor_model"],
-        tools=[],
-        local=LocalAgentOptions(cwd=str(cwd)),
-    )
-
-
-def _usage_from(result, started: float) -> Usage:
-    usage = getattr(result, "usage", None)
-    prompt = int(getattr(usage, "input_tokens", 0) or 0) if usage else 0
-    completion = int(getattr(usage, "output_tokens", 0) or 0) if usage else 0
-    return Usage(prompt, completion, time.time() - started, 1)
-
-
-def _cursor_chat(messages: list[dict], *, json_mode: bool) -> tuple[str, Usage]:
-    from cursor_sdk import Agent, CursorAgentError
-
-    prompt = _cursor_prompt(messages, json_mode=json_mode)
-    t0 = time.time()
-    try:
-        with _lock:
-            result = Agent.prompt(prompt, _cursor_options())
-    except CursorAgentError as e:
-        raise LLMError(f"Cursor: {e}") from e
-    except LLMError:
-        raise
-    except Exception as e:
-        raise LLMError(f"Cursor недоступен: {e}") from e
-    if getattr(result, "status", "") != "finished":
-        raise LLMError(f"Модель Cursor не ответила ({getattr(result, 'status', '?')})")
-    return (result.result or "").strip(), _usage_from(result, t0)
-
-
-def _cursor_stream(messages: list[dict], usage: Usage | None) -> Iterator[str]:
-    from cursor_sdk import Agent, CursorAgentError
-
-    prompt = _cursor_prompt(messages, json_mode=False)
-    t0 = time.time()
-    sent = False
-    try:
-        with _lock:
-            with Agent.create(_cursor_options()) as agent:
-                run = agent.send(prompt)
-                if hasattr(run, "iter_text"):
-                    for chunk in run.iter_text():
-                        if chunk:
-                            sent = True
-                            yield chunk
-                result = run.wait()
-    except CursorAgentError as e:
-        raise LLMError(f"Cursor: {e}") from e
-    except LLMError:
-        raise
-    except Exception as e:
-        raise LLMError(f"Cursor недоступен: {e}") from e
-    if getattr(result, "status", "") != "finished":
-        raise LLMError(f"Модель Cursor не ответила ({getattr(result, 'status', '?')})")
-    if not sent and result.result:
-        yield result.result
-    if usage is not None:
-        usage.add(_usage_from(result, t0))
-
-
-_models_cache: dict = {"ts": 0.0, "models": [], "error": ""}
-
-
-def cursor_models() -> tuple[list[dict], str]:
-    """Каталог моделей аккаунта Cursor. Пустой ключ или ошибка не роняют сервер."""
-    if not config.CURSOR_API_KEY.strip():
-        return [], "нет CURSOR_API_KEY"
-    now = time.time()
-    if now - _models_cache["ts"] < 600 and (_models_cache["models"] or _models_cache["error"]):
-        return list(_models_cache["models"]), _models_cache["error"]
-    models: list[dict] = []
-    error = ""
-    try:
-        from cursor_sdk import Cursor
-
-        listed = Cursor.models.list(api_key=config.CURSOR_API_KEY.strip())
-        for m in listed:
-            mid = getattr(m, "id", None) or (m.get("id") if isinstance(m, dict) else None)
-            if not mid:
-                continue
-            name = getattr(m, "display_name", None) or getattr(m, "name", None) or mid
-            models.append({"id": str(mid), "name": str(name)})
-    except Exception as e:
-        error = str(e)
-    _models_cache.update(ts=now, models=models, error=error)
-    return models, error
 
 
 def _openai_request(payload: dict, stream: bool = False):
@@ -302,17 +155,12 @@ def openai_models() -> tuple[list[dict], str]:
 def chat(messages: list[dict], *, json_mode: bool = False, max_tokens: int = 512,
          temperature: float = 0.0, model: str | None = None,
          disable_thinking: bool = False) -> tuple[str, Usage]:
-    if _provider() == "cursor":
-        return _cursor_chat(messages, json_mode=json_mode)
     return _openai_chat(messages, json_mode=json_mode, max_tokens=max_tokens, temperature=temperature,
                         disable_thinking=disable_thinking)
 
 
 def chat_stream(messages: list[dict], *, max_tokens: int = 700, temperature: float = 0.0,
                 usage: Usage | None = None, model: str | None = None) -> Iterator[str]:
-    if _provider() == "cursor":
-        yield from _cursor_stream(messages, usage)
-        return
     yield from _openai_stream(messages, usage, max_tokens=max_tokens, temperature=temperature)
     return
 
